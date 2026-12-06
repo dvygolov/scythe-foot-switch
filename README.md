@@ -56,8 +56,9 @@ make linux                                                              # Linux
 make macos                                                              # macOS (нужен cgo/Xcode)
 ```
 
-Готовые сборки для Windows (amd64/arm64), Linux (amd64/arm64) и macOS
-(arm64/amd64) собираются GitHub Actions — см. [`\.github/workflows/build.yml`](.github/workflows/build.yml).
+Готовые сборки: [Releases](https://github.com/dvygolov/scythe-foot-switch/releases) —
+`sfs-windows-{amd64,arm64}.exe`, `sfs-linux-{amd64,arm64}`, `sfs-macos-{amd64,arm64}`.
+Собираются GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
 ## Использование
 
