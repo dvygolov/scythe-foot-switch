@@ -1,0 +1,108 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go test ./...
+
+  windows:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: generate manifest resource
+        working-directory: cmd/sfs
+        run: |
+          GOOS=windows GOARCH=${{ matrix.arch }} go run github.com/akavel/rsrc@v0.10.2 \
+            -arch ${{ matrix.arch }} -manifest app.manifest \
+            -o rsrc_windows_${{ matrix.arch }}.syso
+      - name: build
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags "-H windowsgui -s -w" -o sfs-windows-${{ matrix.arch }}.exe ./cmd/sfs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sfs-windows-${{ matrix.arch }}
+          path: sfs-windows-${{ matrix.arch }}.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: build
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags "-s -w" -o sfs-linux-${{ matrix.arch }} ./cmd/sfs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sfs-linux-${{ matrix.arch }}
+          path: sfs-linux-${{ matrix.arch }}
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: build
+        env:
+          GOOS: darwin
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "1"
+        run: go build -trimpath -ldflags "-s -w" -o sfs-macos-${{ matrix.arch }} ./cmd/sfs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sfs-macos-${{ matrix.arch }}
+          path: sfs-macos-${{ matrix.arch }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: collect
+        run: |
+          mkdir -p out
+          find dist -type f -exec cp {} out/ \;
+          cd out && sha256sum * > SHA256SUMS.txt && ls -l
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true

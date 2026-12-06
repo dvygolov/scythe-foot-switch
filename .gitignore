@@ -1,0 +1,5 @@
+/sfs.exe
+/dist/
+tools/proxy/*.def
+tools/proxy/dist/
+*.log

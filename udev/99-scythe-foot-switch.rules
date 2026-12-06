@@ -1,0 +1,4 @@
+# Scythe USB Foot Switch (0426:3011) — allow non-root configuration.
+# Install: sudo cp 99-scythe-foot-switch.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload-rules && sudo udevadm trigger
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0426", ATTRS{idProduct}=="3011", MODE="0666"
