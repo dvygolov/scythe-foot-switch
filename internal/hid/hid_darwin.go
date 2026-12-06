@@ -19,7 +19,7 @@ static long long cf_int(CFTypeRef v) {
 
 // find_device returns a retained IOHIDDevice whose usage page is usagePage
 // and whose vendor/product match, or NULL.
-static IOHIDDeviceRef find_device(int vid, int pid, int usagePage) {
+static void *find_device_raw(int vid, int pid, int usagePage) {
 	IOHIDManagerRef mgr = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
 	if (!mgr) return NULL;
 	CFMutableDictionaryRef match = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
@@ -53,24 +53,24 @@ static IOHIDDeviceRef find_device(int vid, int pid, int usagePage) {
 	CFRelease(p);
 	IOHIDManagerClose(mgr, kIOHIDOptionsTypeNone);
 	CFRelease(mgr);
-	return found;
+	return (void *)found;
 }
 
-static int dev_open(IOHIDDeviceRef d) {
-	return IOHIDDeviceOpen(d, kIOHIDOptionsTypeNone) == kIOReturnSuccess;
+static int dev_open(void *p) {
+	return IOHIDDeviceOpen((IOHIDDeviceRef)p, kIOHIDOptionsTypeNone) == kIOReturnSuccess;
 }
 
-static int dev_set(IOHIDDeviceRef d, uint8_t id, const uint8_t *data, CFIndex len) {
-	return IOHIDDeviceSetReport(d, kIOHIDReportTypeFeature, id, data, len) == kIOReturnSuccess;
+static int dev_set(void *p, uint8_t id, const uint8_t *data, CFIndex len) {
+	return IOHIDDeviceSetReport((IOHIDDeviceRef)p, kIOHIDReportTypeFeature, id, data, len) == kIOReturnSuccess;
 }
 
-static int dev_get(IOHIDDeviceRef d, uint8_t id, uint8_t *data, CFIndex *len) {
-	return IOHIDDeviceGetReport(d, kIOHIDReportTypeFeature, id, data, len) == kIOReturnSuccess;
+static int dev_get(void *p, uint8_t id, uint8_t *data, CFIndex *len) {
+	return IOHIDDeviceGetReport((IOHIDDeviceRef)p, kIOHIDReportTypeFeature, id, data, len) == kIOReturnSuccess;
 }
 
-static void dev_close(IOHIDDeviceRef d) {
-	IOHIDDeviceClose(d, kIOHIDOptionsTypeNone);
-	CFRelease(d);
+static void dev_close(void *p) {
+	IOHIDDeviceClose((IOHIDDeviceRef)p, kIOHIDOptionsTypeNone);
+	CFRelease((IOHIDDeviceRef)p);
 }
 */
 import "C"
@@ -88,7 +88,7 @@ type darwinTransport struct {
 
 // Open finds the HID collection with the given ids and usage page.
 func Open(vid, pid, usagePage uint16, featureLen int) (Transport, error) {
-	d := C.find_device(C.int(vid), C.int(pid), C.int(usagePage))
+	d := C.find_device_raw(C.int(vid), C.int(pid), C.int(usagePage))
 	if d == nil {
 		return nil, ErrNotFound
 	}

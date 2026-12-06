@@ -32,8 +32,10 @@ jobs:
           go-version: "1.24"
       - name: generate manifest resource
         working-directory: cmd/sfs
+        # rsrc runs on the CI host and emits a COFF object for the target arch,
+        # so it must NOT be built with GOOS=windows.
         run: |
-          GOOS=windows GOARCH=${{ matrix.arch }} go run github.com/akavel/rsrc@v0.10.2 \
+          go run github.com/akavel/rsrc@v0.10.2 \
             -arch ${{ matrix.arch }} -manifest app.manifest \
             -o rsrc_windows_${{ matrix.arch }}.syso
       - name: build
