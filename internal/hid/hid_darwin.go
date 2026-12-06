@@ -82,7 +82,7 @@ import (
 )
 
 type darwinTransport struct {
-	dev  C.IOHIDDeviceRef
+	dev  unsafe.Pointer // IOHIDDeviceRef
 	info Device
 }
 
