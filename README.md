@@ -134,8 +134,14 @@ Actions:
 | `up:rctrl` | release what `down:` pressed |
 | `run:C:\path\app.exe` | start a program |
 
-`-v` prints the measured hold time for every press, so you can check whether
-your firmware reports the release on time.
+`-v` prints the measured hold time for every press, and `--log <file>` appends
+every detected gesture to a file — the quickest way to see whether the pedal
+actually sends the sentinel key on your firmware.
+
+Pick a sentinel from the keys a 101/102 keyboard has (ScrollLock, Pause,
+PrintScreen, F12, …). The vendor documentation says keys that a 101/102
+keyboard does not have — F13 and above included — cannot be sent by the pedal,
+so avoid those.
 
 ### Mouse Mode in AutoHotkey
 
@@ -144,7 +150,7 @@ pointer while the pedal is held, and can also toggle the mode with a tap:
 
 ```sh
 sfs set 1=f15 && sfs restart
-sfs hotkey --key f15 --tap "keys:f14" --hold-down "keys:f16" --hold-up "keys:f17"
+sfs hotkey --key scrolllock --tap "keys:f14" --hold-down "keys:f16" --hold-up "keys:f17"
 ```
 
 and run `examples/mouse-mode.ahk` with AutoHotkey (1.1). The pedal then:

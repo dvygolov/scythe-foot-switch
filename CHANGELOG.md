@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4
+
+* `sfs hotkey --log <file>` records the sentinel press/release and every
+  detected gesture; the quickest way to find out whether a particular firmware
+  sends a particular sentinel key.
+* README: document that the sentinel must be a key a 101/102 keyboard has
+  (ScrollLock, Pause, PrintScreen, F12…) — F13 and above cannot be sent by the
+  pedal at all, per the vendor's own documentation.
+
 ## 1.0.3
 
 * `sfs hotkey` gained `--hold-down` / `--hold-up` and the actions `down:` and

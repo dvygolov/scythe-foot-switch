@@ -6,10 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
+	"time"
 
 	"github.com/scythe-foot-switch/scythe-foot-switch/internal/hotkey"
 	"github.com/scythe-foot-switch/scythe-foot-switch/internal/scythe"
@@ -92,6 +94,7 @@ func cmdHotkey(args []string) {
 	holdDown := fs.String("hold-down", "", "action when the hold starts: down:ctrl keeps ctrl pressed")
 	holdUp := fs.String("hold-up", "", "action when a held key is released: up:ctrl releases it")
 	allowInjected := fs.Bool("include-injected", false, "also react to synthetic keys (for testing)")
+	logFile := fs.String("log", "", "append detected gestures to this file (helpful when setting up)")
 	verbose := fs.Bool("v", false, "print every detected gesture")
 	fs.Parse(args)
 
@@ -122,8 +125,19 @@ func cmdHotkey(args []string) {
 	}
 
 	d := &hotkey.Detector{HoldMs: *holdMs, DoubleMs: *doubleMs, Verbose: *verbose}
+	if *logFile != "" {
+		f, err := os.OpenFile(*logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "hotkey: cannot open log %s: %v\n", *logFile, err)
+		} else {
+			defer f.Close()
+			hotkeyLog = f
+			logLine("daemon started: key=%s hold-ms=%d double-ms=%d", *sentinel, *holdMs, *doubleMs)
+		}
+	}
 	wrap := func(kind string) func() {
 		return func() {
+			logLine("%s", kind)
 			if a, ok := actions[kind]; ok && !a.empty() {
 				a.fire(*verbose)
 			}
@@ -149,10 +163,26 @@ func cmdHotkey(args []string) {
 			return false
 		}
 		if ev.Up {
+			logLine("sentinel released")
+		} else {
+			logLine("sentinel pressed")
+		}
+		if ev.Up {
 			d.KeyUp()
 		} else {
 			d.KeyDown()
 		}
 		return true // hide the sentinel from applications
 	}, quit))
+}
+
+// hotkeyLog receives the gesture log when --log is given.
+var hotkeyLog io.Writer
+
+// logLine writes a timestamped line to the gesture log.
+func logLine(format string, a ...any) {
+	if hotkeyLog == nil {
+		return
+	}
+	fmt.Fprintf(hotkeyLog, "%s "+format+"\n", append([]any{time.Now().Format("15:04:05.000")}, a...)...)
 }
