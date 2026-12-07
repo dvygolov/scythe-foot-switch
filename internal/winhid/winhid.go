@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 	"unsafe"
@@ -726,21 +725,30 @@ func deviceID(dn uint32) (string, error) {
 	return windows.UTF16ToString(buf[:n]), nil
 }
 
-// RestartDevice re-enumerates the USB device that owns the given HID
-// collection instance ID, so that the firmware picks up a new configuration
-// (the equivalent of unplugging and re-plugging the pedal). It uses
-// "pnputil /restart-device", which requires administrator rights.
+// RestartDevice makes the USB device that owns the given HID collection
+// re-enumerate, so the firmware reads its configuration again (the equivalent
+// of unplugging and re-plugging the pedal). It uses CM_Reenumerate_DevNode,
+// which is the only method that works on Windows 11 24H2 for this device
+// (pnputil /restart-device and DIF_PROPERTYCHANGE both refuse with
+// "device is pending system reboot" / ERROR_NOT_DISABLEABLE) and requires
+// administrator rights.
 func RestartDevice(instanceID string) (string, error) {
 	id, err := usbParentOf(instanceID)
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.Command("pnputil.exe", "/restart-device", id)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return id, fmt.Errorf("pnputil /restart-device %s: %v: %s", id, err, strings.TrimSpace(string(out)))
+	if err := ReenumerateDevNode(id); err != nil {
+		return id, err
 	}
-	return id, nil
+	// Wait for the device to come back.
+	for i := 0; i < 40; i++ {
+		time.Sleep(250 * time.Millisecond)
+		if DevicePresent(id) {
+			time.Sleep(500 * time.Millisecond) // let the HID stack settle
+			return id, nil
+		}
+	}
+	return id, fmt.Errorf("device %s did not come back after re-enumeration", id)
 }
 
 // usbParentOf walks up from a HID collection instance ID to the USB device
@@ -787,3 +795,5 @@ func HexSpaced(b []byte) string {
 	}
 	return strings.ToUpper(sb.String())
 }
+
+var procCM_Get_DevNode_Status = modCfgmgr.NewProc("CM_Get_DevNode_Status")

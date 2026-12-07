@@ -44,8 +44,12 @@ reports with report ID 6 on the vendor interface `MI_01` (see
 * `sfs hotkey` — tap / double-tap / long-press gestures on a key the pedal
   sends, mapped to key combinations or programs (Windows);
 * `sfs watch` — global key monitor, to see what the pedal actually sends;
-* `sfs restart` — re-enumerate the device (`pnputil /restart-device` with a UAC
-  prompt) instead of unplugging it (Windows);
+* `sfs restart` / *Restart device* — re-enumerate the device via
+  `CM_Reenumerate_DevNode` (with a UAC prompt) instead of unplugging it
+  (Windows). `pnputil /restart-device` and `DIF_PROPERTYCHANGE` both refuse on
+  Windows 11 24H2, this one works;
+* *Test hold* in the window — measures how long the pedal keeps the key down, so
+  you can see whether long-press gestures are possible on your firmware;
 * HID diagnostics (Windows): `list`, `info`, `usb` (raw USB/HID descriptors via
   the USB hub driver IOCTLs), `getfeat`, `setfeat`.
 
@@ -133,8 +137,8 @@ reports the release on time.
 
 ## Permissions
 
-* **Windows** — nothing required; `sfs restart` re-enumerates the device and
-  therefore asks for administrator rights through UAC.
+* **Windows** — nothing required; `sfs restart` (device re-enumeration) asks for
+  administrator rights through UAC.
 * **Linux** — `/dev/hidraw*` is usually root-only. Install the udev rule:
   `sudo cp udev/99-scythe-foot-switch.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger`.
 * **macOS** — the system may ask for the “Input Monitoring” permission for the

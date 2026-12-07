@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.2
+
+* Device restart works again: on Windows 11 24H2 both `pnputil /restart-device`
+  ("device is pending system reboot … not supported on this OS product") and
+  the Device-Manager style `DIF_PROPERTYCHANGE` (ERROR_NOT_DISABLEABLE) refuse,
+  so `sfs restart` now uses `CM_Reenumerate_DevNode` on the USB device node and
+  waits for the device to come back.
+* New **Test hold** button in the window: it hooks the keyboard, measures how
+  long the pedal keeps its key down and reports whether the firmware supports
+  long-press gestures. Only the keys assigned to the pedals are measured and
+  swallowed, so ordinary typing is untouched.
+* The failure text of a failed restart now includes the tool's output.
+
 ## 1.0.1
 
 * Everything in English: window, CLI output, README.

@@ -19,6 +19,7 @@ const (
 	idSave = 200 + iota
 	idRestart
 	idRefresh
+	idTest
 )
 
 // per-pedal control ids
@@ -72,6 +73,13 @@ type app struct {
 	pending    scythe.Binding
 	captureGen int // invalidates stale idle timers
 
+	testBtn  windows.Handle
+	testQuit chan struct{}
+	testDown time.Time
+	testHeld time.Duration
+	testDurs []time.Duration
+	testTaps []time.Duration
+
 	saveMu sync.Mutex
 }
 
@@ -104,7 +112,7 @@ func Run() error {
 
 	const style = wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox
 	const exStyle = 0
-	r := rect{0, 0, int32(a.px(580)), int32(a.px(368))}
+	r := rect{0, 0, int32(a.px(600)), int32(a.px(368))}
 	adjustWindowRect(&r, style, exStyle)
 	hwnd := createWindow("ScytheFootSwitchUI", "Scythe USB Foot Switch", style, exStyle,
 		200, 160, r.width(), r.height(), 0, 0)
@@ -196,9 +204,10 @@ func (a *app) buildControls() {
 		"picked from the ▾ menu.",
 		20, 72+3*44+2, 540, 52, a.fontSmall, ssLeft)
 
-	a.saveBtn = a.button("Save to pedal", 20, 72+3*44+62, 160, 32, a.fontBold, idSave)
-	a.button("Restart device", 188, 72+3*44+62, 160, 32, a.font, idRestart)
-	a.button("Read again", 356, 72+3*44+62, 120, 32, a.font, idRefresh)
+	a.saveBtn = a.button("Save to pedal", 20, 72+3*44+62, 150, 32, a.fontBold, idSave)
+	a.button("Restart device", 178, 72+3*44+62, 150, 32, a.font, idRestart)
+	a.testBtn = a.button("Test hold", 336, 72+3*44+62, 120, 32, a.font, idTest)
+	a.button("Read again", 464, 72+3*44+62, 110, 32, a.font, idRefresh)
 
 	a.status = a.label("", 20, 72+3*44+102, 540, 20, a.fontSmall, ssLeft)
 }
@@ -426,6 +435,130 @@ func (a *app) handleKey(vk uint16) bool {
 }
 
 // ---------------------------------------------------------------------------
+// hold test
+// ---------------------------------------------------------------------------
+
+// startHoldTest installs a global keyboard hook and reports how long the
+// pedal keeps the key down: that tells whether long-press gestures are
+// possible at all (the firmware may send press and release at once).
+func (a *app) startHoldTest() {
+	if a.testQuit != nil {
+		close(a.testQuit)
+		a.testQuit = nil
+		setWindowText(a.testBtn, "Test hold")
+		a.statusText("Hold test stopped.")
+		return
+	}
+	a.cancelCapture()
+	a.testDurs = nil
+	a.testDown = time.Time{}
+	a.testQuit = make(chan struct{})
+	quit := a.testQuit
+	setWindowText(a.testBtn, "Stop test")
+
+	// Measure only the keys the pedals are actually assigned to, so ordinary
+	// typing is neither measured nor swallowed.
+	watched := map[uint16]bool{}
+	mouseOnly := false
+	for _, r := range a.rows {
+		if !r.binding.Defined {
+			continue
+		}
+		if r.binding.Mouse != 0 {
+			mouseOnly = true
+			continue
+		}
+		for _, vk := range r.binding.ModifierVKs() {
+			watched[vk] = true
+		}
+		for _, vk := range r.binding.KeyVKs() {
+			watched[vk] = true
+		}
+	}
+	if len(watched) == 0 {
+		if mouseOnly {
+			a.statusText("Hold test: the pedal is assigned to a mouse button — only key assignments can be measured.")
+			close(a.testQuit)
+			a.testQuit = nil
+			setWindowText(a.testBtn, "Test hold")
+			return
+		}
+		a.statusText("Hold test: press and hold the pedal, then release it.")
+	} else {
+		a.statusText("Hold test: press and hold the pedal (only its keys are measured).")
+	}
+
+	go func() {
+		err := winhid.WatchKeys(func(ev winhid.KeyEvent) bool {
+			if len(watched) > 0 && !watched[ev.VK] {
+				return false // not a pedal key: leave it alone
+			}
+			if a.testDown.IsZero() {
+				a.testDown = time.Now()
+				a.testHeld = 0
+				a.statusText("Hold test: key down… (release the pedal)")
+				// live counter so a long hold is visible while it happens
+				go a.tickHold(quit)
+				return true
+			}
+			if ev.Up {
+				d := time.Since(a.testDown)
+				a.testDown = time.Time{}
+				a.testDurs = append(a.testDurs, d)
+				if len(a.testDurs) > 4 {
+					a.testDurs = a.testDurs[len(a.testDurs)-4:]
+				}
+				a.showHoldResult()
+			}
+			return true
+		}, quit)
+		if err != nil {
+			setWindowText(a.status, "Hold test failed: "+err.Error())
+			setWindowText(a.testBtn, "Test hold")
+		}
+	}()
+}
+
+func (a *app) tickHold(quit chan struct{}) {
+	t := time.NewTicker(200 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-quit:
+			return
+		case <-t.C:
+			if a.testDown.IsZero() {
+				return
+			}
+			d := time.Since(a.testDown)
+			a.testHeld = d
+			a.statusText(fmt.Sprintf("Hold test: holding %d ms…", d.Milliseconds()))
+		}
+	}
+}
+
+func (a *app) showHoldResult() {
+	var list []string
+	max := time.Duration(0)
+	for _, d := range a.testDurs {
+		list = append(list, fmt.Sprintf("%d ms", d.Milliseconds()))
+		if d > max {
+			max = d
+		}
+	}
+	verdict := ""
+	switch {
+	case max >= 250*time.Millisecond:
+		verdict = "the firmware reports the release when you lift the foot — long-press gestures work (sfs hotkey --hold)"
+	case len(a.testDurs) > 1:
+		verdict = "press and release arrive together — the firmware does not report holding; only tap / double-tap gestures work"
+	default:
+		verdict = "press again to compare"
+	}
+	a.statusText(fmt.Sprintf("Hold test: %s → %s", strings.Join(list, ", "), verdict))
+}
+
+// ---------------------------------------------------------------------------
 // window procedure
 // ---------------------------------------------------------------------------
 
@@ -438,6 +571,10 @@ func wndProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmCreate:
 		return 0
 	case wmClose:
+		if a.testQuit != nil {
+			close(a.testQuit)
+			a.testQuit = nil
+		}
 		procDestroyWindow.Call(uintptr(hwnd))
 		return 0
 	case wmDestroy:
@@ -493,6 +630,9 @@ func wndProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 				a.restart()
 				enableWindow(a.saveBtn, true)
 			}()
+			return 0
+		case id == idTest:
+			a.startHoldTest()
 			return 0
 		case id == idRefresh:
 			a.cancelCapture()
