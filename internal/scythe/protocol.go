@@ -153,9 +153,15 @@ var modNames = []struct {
 }
 
 // ParseBinding parses strings such as "esc", "ctrl+shift+a", "win+l",
-// "mouse-left". Names are case-insensitive; modifiers may also be written
-// as keys ("ctrl_l").
-func ParseBinding(s string) (Binding, error) {
+// "mouse-left". Names are case-insensitive.
+func ParseBinding(s string) (Binding, error) { return parseBinding(s, false) }
+
+// ParseHeldBinding is ParseBinding, but a bare modifier is allowed ("rctrl",
+// "shift"): it is meant for actions that press and release a key around a
+// gesture, where holding just the modifier is the point.
+func ParseHeldBinding(s string) (Binding, error) { return parseBinding(s, true) }
+
+func parseBinding(s string, allowModsOnly bool) (Binding, error) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" || s == "undefined" || s == "none" {
 		return Undefined, nil
@@ -176,21 +182,21 @@ func ParseBinding(s string) (Binding, error) {
 			b.Mouse = MouseMiddle
 		case "mouse_double", "mouse-double", "mousedouble", "double click", "doubleclick", "dblclick":
 			b.Mouse = MouseDouble
-		case "ctrl", "control", "ctrl_l", "control_l":
+		case "ctrl", "control", "ctrl_l", "control_l", "lctrl":
 			b.Mods |= Ctrl
-		case "shift", "shift_l":
+		case "shift", "shift_l", "lshift":
 			b.Mods |= Shift
-		case "alt", "alt_l", "option":
+		case "alt", "alt_l", "option", "lalt":
 			b.Mods |= Alt
-		case "win", "super", "meta", "win_l", "super_l":
+		case "win", "super", "meta", "win_l", "super_l", "lwin":
 			b.Mods |= Win
-		case "ctrl_r", "control_r":
+		case "ctrl_r", "control_r", "rctrl":
 			b.Mods |= RCtrl
-		case "shift_r":
+		case "shift_r", "rshift":
 			b.Mods |= RShift
-		case "alt_r":
+		case "alt_r", "ralt":
 			b.Mods |= RAlt
-		case "win_r", "super_r":
+		case "win_r", "super_r", "rwin":
 			b.Mods |= RWin
 		default:
 			u, err := UsageByName(p)
@@ -206,7 +212,7 @@ func ParseBinding(s string) (Binding, error) {
 	if b.Mouse != 0 && (len(b.Keys) > 0 || b.Mods != 0) {
 		return Binding{}, errors.New("a mouse binding cannot contain keys or modifiers")
 	}
-	if b.Mouse == 0 && len(b.Keys) == 0 {
+	if b.Mouse == 0 && len(b.Keys) == 0 && !(allowModsOnly && b.Mods != 0) {
 		return Binding{}, errors.New("at least one key is required")
 	}
 	return b, nil

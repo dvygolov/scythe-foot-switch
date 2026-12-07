@@ -123,9 +123,50 @@ sfs hotkey --key f15 \
 `sfs hotkey` swallows that key (applications never see it) and interprets the
 press: a short press fires `--tap`, a second press within `--double-ms`
 (350 ms) fires `--double`, holding longer than `--hold-ms` (400 ms) fires
-`--hold`. Actions are `keys:<combination>` or `run:<command>`. `-v` prints the
-measured hold time for every press, so you can check whether your firmware
-reports the release on time.
+`--hold` (once) and, if given, `--hold-down` — `--hold-up` fires on release.
+
+Actions:
+
+| action | meaning |
+|---|---|
+| `keys:ctrl+shift+p` | press and release the combination |
+| `down:rctrl` | press and keep it down (a bare modifier is allowed) |
+| `up:rctrl` | release what `down:` pressed |
+| `run:C:\path\app.exe` | start a program |
+
+`-v` prints the measured hold time for every press, so you can check whether
+your firmware reports the release on time.
+
+### Mouse Mode in AutoHotkey
+
+[`examples/mouse-mode.ahk`](examples/mouse-mode.ahk) turns the keyboard into a
+pointer while the pedal is held, and can also toggle the mode with a tap:
+
+```sh
+sfs set 1=f15 && sfs restart
+sfs hotkey --key f15 --tap "keys:f14" --hold-down "keys:f16" --hold-up "keys:f17"
+```
+
+and run `examples/mouse-mode.ahk` with AutoHotkey (1.1). The pedal then:
+
+* **held** → Mouse Mode only while the foot is down (the daemon sends F16 on
+  hold and F17 on release),
+* **tapped** → toggles Mouse Mode (F14); a second tap leaves it.
+
+Inside Mouse Mode arrows/WASD move the pointer, Enter/Space click, Backspace
+and `;` right-click, `m` middle-click, `-`/`=` wheel, `[`/`]` change the step.
+
+Two notes, both verified on real hardware:
+
+* the hold signal is **two different keys**, not "hold a modifier down":
+  AutoHotkey does not report a synthetically held modifier through
+  `GetKeyState()`, so `#If GetKeyState("RControl","P")` never becomes true;
+* the mouse-mode hotkeys must be **wildcards** (`*Right::`) if you do use a
+  modifier-based gate, because a plain `Right::` does not fire while another
+  modifier is physically down.
+
+For non-AutoHotkey uses, `--hold-down "down:rctrl" --hold-up "up:rctrl"` works
+as expected: the modifier is really held for as long as the foot is down.
 
 ## Device limits
 

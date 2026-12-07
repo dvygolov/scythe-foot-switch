@@ -204,11 +204,31 @@ var ErrNotElevated = errors.New("administrator rights required")
 // ---------------------------------------------------------------------------
 
 const (
-	inputKeyboard  = 1
-	keyeventFKeyUp = 0x0002
+	inputKeyboard     = 1
+	keyeventFKeyUp    = 0x0002
+	keyeventFExtended = 0x0001
+	mapvkVKToVSC      = 0
 )
 
-var procSendInput = modUser32.NewProc("SendInput")
+var (
+	procSendInput     = modUser32.NewProc("SendInput")
+	procMapVirtualKey = modUser32.NewProc("MapVirtualKeyW")
+)
+
+// isExtendedKey reports whether a virtual key is an "extended" key (arrows,
+// navigation, right-hand modifiers, …). Such keys must be injected with
+// KEYEVENTF_EXTENDEDKEY and a scan code, otherwise applications and hooks
+// (AutoHotkey in particular) do not recognise them.
+func isExtendedKey(vk uint16) bool {
+	switch vk {
+	case 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, // pgup pgdn end home left up right down
+		0x2C, 0x2D, 0x2E, 0x6F, // printscreen insert delete kp-divide
+		0x5B, 0x5C, 0x5D, // lwin rwin apps
+		0xA3, 0xA5: // right ctrl, right alt
+		return true
+	}
+	return false
+}
 
 type keyboardInput struct {
 	Vk        uint16
@@ -241,8 +261,14 @@ func SendKeys(strokes []KeyStroke) error {
 	for _, s := range strokes {
 		in := input{Type: inputKeyboard}
 		in.Ki.Vk = s.VK
+		if scan, _, _ := procMapVirtualKey.Call(uintptr(s.VK), mapvkVKToVSC); scan != 0 {
+			in.Ki.Scan = uint16(scan)
+		}
+		if isExtendedKey(s.VK) {
+			in.Ki.Flags |= keyeventFExtended
+		}
 		if s.Up {
-			in.Ki.Flags = keyeventFKeyUp
+			in.Ki.Flags |= keyeventFKeyUp
 		}
 		events = append(events, in)
 	}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.3
+
+* `sfs hotkey` gained `--hold-down` / `--hold-up` and the actions `down:` and
+  `up:` (press and hold a key until the foot is released; a bare modifier is
+  allowed). `--hold` still fires once at the threshold.
+* Synthetic keys are now injected with a scan code and the extended flag, so
+  arrows, navigation keys and right-hand modifiers are recognised by other
+  hooks and applications (AutoHotkey in particular).
+* `examples/mouse-mode.ahk`: AutoHotkey 1.1 Mouse Mode driven by the pedal —
+  held = temporary mode, tap = toggle, with the pointer/key bindings inside.
+* Documented why the gate uses two separate keys instead of holding a
+  modifier: AutoHotkey cannot see a synthetically held modifier.
+
 ## 1.0.2
 
 * Device restart works again: on Windows 11 24H2 both `pnputil /restart-device`

@@ -30,28 +30,42 @@ func (a action) fire(verbose bool) {
 	}
 	arg = strings.TrimSpace(arg)
 	switch strings.ToLower(kind) {
-	case "keys", "key":
-		b, err := scythe.ParseBinding(arg)
+	case "keys", "key", "down", "up":
+		parse := scythe.ParseBinding
+		if strings.ToLower(kind) != "keys" && strings.ToLower(kind) != "key" {
+			parse = scythe.ParseHeldBinding // "down:ctrl" / "up:ctrl" may be a bare modifier
+		}
+		b, err := parse(arg)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "hotkey: %v\n", err)
 			return
 		}
+		vks := append(b.ModifierVKs(), b.KeyVKs()...)
 		var strokes []winhid.KeyStroke
-		for _, vk := range b.ModifierVKs() {
-			strokes = append(strokes, winhid.KeyStroke{VK: vk})
-		}
-		for _, vk := range b.KeyVKs() {
-			strokes = append(strokes, winhid.KeyStroke{VK: vk})
-		}
-		for i := len(strokes) - 1; i >= 0; i-- {
-			strokes = append(strokes, winhid.KeyStroke{VK: strokes[i].VK, Up: true})
+		switch strings.ToLower(kind) {
+		case "down":
+			// leave the keys held until an "up:" action releases them
+			for _, vk := range vks {
+				strokes = append(strokes, winhid.KeyStroke{VK: vk})
+			}
+		case "up":
+			for i := len(vks) - 1; i >= 0; i-- {
+				strokes = append(strokes, winhid.KeyStroke{VK: vks[i], Up: true})
+			}
+		default:
+			for _, vk := range vks {
+				strokes = append(strokes, winhid.KeyStroke{VK: vk})
+			}
+			for i := len(vks) - 1; i >= 0; i-- {
+				strokes = append(strokes, winhid.KeyStroke{VK: vks[i], Up: true})
+			}
 		}
 		if err := winhid.SendKeys(strokes); err != nil {
 			fmt.Fprintf(os.Stderr, "hotkey: %v\n", err)
 			return
 		}
 		if verbose {
-			fmt.Printf("  -> sent keys %s\n", b)
+			fmt.Printf("  -> %s %s\n", strings.ToLower(kind), b)
 		}
 	case "run", "exec":
 		cmd := exec.Command("cmd.exe", "/c", "start", "", arg)
@@ -74,7 +88,10 @@ func cmdHotkey(args []string) {
 	doubleMs := fs.Int("double-ms", 350, "max gap between two taps to count as a double tap")
 	tap := fs.String("tap", "", `action on a single tap: "keys:esc" or "run:C:\path\app.exe"`)
 	double := fs.String("double", "", "action on a double tap")
-	hold := fs.String("hold", "", "action on a long press")
+	hold := fs.String("hold", "", "action fired once when the hold threshold is crossed")
+	holdDown := fs.String("hold-down", "", "action when the hold starts: down:ctrl keeps ctrl pressed")
+	holdUp := fs.String("hold-up", "", "action when a held key is released: up:ctrl releases it")
+	allowInjected := fs.Bool("include-injected", false, "also react to synthetic keys (for testing)")
 	verbose := fs.Bool("v", false, "print every detected gesture")
 	fs.Parse(args)
 
@@ -87,9 +104,21 @@ func cmdHotkey(args []string) {
 		must(fmt.Errorf("unsupported key %q", *sentinel))
 	}
 
-	actions := map[string]action{"tap": {*tap}, "double": {*double}, "hold": {*hold}}
-	if actions["tap"].empty() && actions["double"].empty() && actions["hold"].empty() {
-		must(errors.New("nothing to do: give at least one of --tap, --double, --hold"))
+	actions := map[string]action{
+		"tap": {*tap}, "double": {*double}, "hold": {*hold},
+		"hold-down": {*holdDown}, "hold-up": {*holdUp},
+	}
+	empty := true
+	for _, a := range actions {
+		if !a.empty() {
+			empty = false
+		}
+	}
+	if empty {
+		must(errors.New("nothing to do: give at least one of --tap, --double, --hold, --hold-down, --hold-up"))
+	}
+	if (*holdDown == "") != (*holdUp == "") {
+		must(errors.New("--hold-down and --hold-up go together (press and release)"))
 	}
 
 	d := &hotkey.Detector{HoldMs: *holdMs, DoubleMs: *doubleMs, Verbose: *verbose}
@@ -103,9 +132,11 @@ func cmdHotkey(args []string) {
 	d.OnTap = wrap("tap")
 	d.OnDouble = wrap("double")
 	d.OnHold = wrap("hold")
+	d.OnHoldDown = wrap("hold-down")
+	d.OnHoldUp = wrap("hold-up")
 
-	fmt.Printf("hotkey: watching %s (vk=0x%02X) tap=%q double=%q hold=%q\n",
-		strings.ToUpper(*sentinel), vk, *tap, *double, *hold)
+	fmt.Printf("hotkey: watching %s (vk=0x%02X) tap=%q double=%q hold=%q hold-down=%q hold-up=%q\n",
+		strings.ToUpper(*sentinel), vk, *tap, *double, *hold, *holdDown, *holdUp)
 	fmt.Println("Ctrl+C to stop.")
 
 	quit := make(chan struct{})
@@ -114,7 +145,7 @@ func cmdHotkey(args []string) {
 	go func() { <-sig; close(quit) }()
 
 	must(winhid.WatchKeys(func(ev winhid.KeyEvent) bool {
-		if ev.VK != vk || ev.Injected {
+		if ev.VK != vk || (ev.Injected && !*allowInjected) {
 			return false
 		}
 		if ev.Up {
