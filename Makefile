@@ -13,7 +13,8 @@ build: manifest
 # The Windows manifest supplies visual styles and per-monitor DPI awareness.
 manifest:
 	cd cmd/sfs && go run github.com/akavel/rsrc@v0.10.2 \
-		-arch $(GOARCH) -manifest app.manifest -o rsrc_windows_$(GOARCH).syso
+		-arch $(GOARCH) -manifest app.manifest -ico app.ico \
+		-o rsrc_windows_$(GOARCH).syso
 
 arm64:
 	$(MAKE) build GOARCH=arm64 BIN=$(BIN)

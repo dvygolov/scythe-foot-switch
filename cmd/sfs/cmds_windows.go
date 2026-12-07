@@ -18,18 +18,20 @@ import (
 )
 
 func init() {
-	register("list", "list HID collections", cmdList)
-	register("info", "caps, strings and report descriptor of one collection", cmdInfo)
-	register("read", "print input reports until the timeout", cmdRead)
-	register("write", "write an output report (--bytes HEX)", cmdWrite)
-	register("gui", "desktop window: read and assign pedal keys", cmdGui)
-	register("hotkey", "tap/double/long-press actions for a key the pedal sends", cmdHotkey)
-	register("restart-owned", "internal: restart a device node (runs elevated)", cmdRestartOwned)
-	register("watch", "print every key press anywhere (pedal test)", cmdWatch)
-	register("restart", "re-enumerate the device (auto-elevates via UAC)", cmdRestart)
-	register("getfeat", "read a feature report (--id N)", cmdGetfeat)
-	register("setfeat", "write a feature report (--bytes HEX)", cmdSetfeat)
-	register("usb", "raw USB descriptors through the hub driver", cmdUsb)
+	// Starting the tool without arguments opens the window.
+	defaultCommand = "gui"
+	register("list", "list HID collections", "sfs list [--vid 0426] [--pid 3011] [--mi NN] [--raw]", cmdList)
+	register("info", "caps, strings and report descriptor of one collection", "sfs info [--vid 0426] [--pid 3011] [--mi NN]", cmdInfo)
+	register("read", "print input reports until the timeout", "sfs read [--timeout 5s] [--count N] [--mi NN]", cmdRead)
+	register("write", "write an output report", `sfs write --bytes "01 02 03" [--mi NN] [-r=false]`, cmdWrite)
+	register("gui", "open the window (same as running without arguments)", "sfs gui", cmdGui)
+	register("hotkey", "tap / double-tap / long-press actions for a key the pedal sends", "sfs hotkey [--key f15] [--tap ACTION] [--double ACTION] [--hold ACTION] [--hold-ms 400] [--double-ms 350] [-v]", cmdHotkey)
+	register("restart-owned", "internal: restart a device node, runs elevated", "sfs restart-owned <instance-id>", cmdRestartOwned)
+	register("watch", "print every key press on the system (pedal test)", "sfs watch", cmdWatch)
+	register("restart", "re-enumerate the device so a new assignment is applied (UAC)", "sfs restart [--vid 0426] [--pid 3011] [--mi NN]", cmdRestart)
+	register("getfeat", "read a HID feature report", "sfs getfeat --id 6 [--mi NN]", cmdGetfeat)
+	register("setfeat", "write a HID feature report", `sfs setfeat --bytes "06 AA FF FF 00 00 00 00" [--mi NN] [-r=false]`, cmdSetfeat)
+	register("usb", "raw USB descriptors through the hub driver", "sfs usb [--vid 0426] [--pid 3011]", cmdUsb)
 }
 
 type selector struct {

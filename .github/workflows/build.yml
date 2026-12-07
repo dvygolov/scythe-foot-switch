@@ -36,7 +36,7 @@ jobs:
         # so it must NOT be built with GOOS=windows.
         run: |
           go run github.com/akavel/rsrc@v0.10.2 \
-            -arch ${{ matrix.arch }} -manifest app.manifest \
+            -arch ${{ matrix.arch }} -manifest app.manifest -ico app.ico \
             -o rsrc_windows_${{ matrix.arch }}.syso
       - name: build
         env:

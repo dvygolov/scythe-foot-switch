@@ -17,16 +17,20 @@ import (
 )
 
 type command struct {
-	name string
-	help string
-	run  func(args []string)
+	name  string
+	help  string // one line, printed in the command list
+	usage string // full invocation with flags
+	run   func(args []string)
 }
 
 var commands []command
 
-func register(name, help string, run func([]string)) {
-	commands = append(commands, command{name: name, help: help, run: run})
+func register(name, help, usage string, run func([]string)) {
+	commands = append(commands, command{name: name, help: help, usage: usage, run: run})
 }
+
+// defaultCommand runs when the tool is started without arguments.
+var defaultCommand = "help"
 
 func lookup(name string) *command {
 	for i := range commands {
@@ -69,6 +73,15 @@ func must(err error) {
 
 func main() {
 	if len(os.Args) < 2 {
+		// No arguments: open the window (Windows) or print the help.
+		if cmd := lookup(defaultCommand); cmd != nil && cmd.run != nil {
+			cmd.run(nil)
+			return
+		}
+		usage()
+	}
+	switch os.Args[1] {
+	case "help", "--help", "-h", "-?", "/?", "?":
 		usage()
 	}
 	cmd := lookup(os.Args[1])
@@ -82,21 +95,33 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, "sfs — Scythe USB Foot Switch configuration tool (0426:3011)")
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "usage: sfs <command> [flags]")
+	fmt.Fprintln(os.Stderr, "usage: sfs [command] [flags]")
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, "Run without arguments to open the window (Windows).")
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintln(os.Stderr, "commands:")
 	for _, c := range commands {
-		fmt.Fprintf(os.Stderr, "  %-14s %s\n", c.name, c.help)
+		fmt.Fprintf(os.Stderr, "  %-13s %s\n", c.name, c.help)
 	}
-	fmt.Fprintln(os.Stderr, "\nexamples:")
-	fmt.Fprintln(os.Stderr, "  sfs get")
-	fmt.Fprintln(os.Stderr, "  sfs set 1=esc 2=ctrl+shift+a")
+	fmt.Fprintln(os.Stderr, "\ninvocation:")
+	for _, c := range commands {
+		fmt.Fprintf(os.Stderr, "  %s\n", c.usage)
+	}
+	fmt.Fprintln(os.Stderr, "\nbinding syntax:")
+	fmt.Fprintln(os.Stderr, "  key            esc, enter, tab, f5, a, 1, pageup, kp_enter, …")
+	fmt.Fprintln(os.Stderr, "  modifiers      ctrl+shift+a, alt+tab, win+l, rctrl+alt+e")
+	fmt.Fprintln(os.Stderr, "  mouse          mouse-left, mouse-right, mouse-middle, mouse-double")
+	fmt.Fprintln(os.Stderr, "  clear          undefined")
+	fmt.Fprintln(os.Stderr, "  up to 5 keys per pedal; the pedal accepts HID usages up to 0x6A (F15)")
+	fmt.Fprintln(os.Stderr, "\nnew assignments take effect after the pedal is re-plugged (or `sfs restart`).")
 	os.Exit(2)
 }
 
 func init() {
-	register("get", "read the current assignment of every pedal", cmdGet)
-	register("set", "program pedals: set [--clear] 1=esc 2=ctrl+shift+a 3=mouse-left", cmdSet)
+	register("get", "read the current assignment of every pedal",
+		"sfs get [--slots N]", cmdGet)
+	register("set", "program the pedals (keys, modifiers, mouse buttons)",
+		"sfs set [--clear] 1=esc 2=ctrl+shift+a 3=mouse-left", cmdSet)
 }
 
 func cmdGet(args []string) {

@@ -1,15 +1,15 @@
-# Scythe USB Foot Switch — утилита настройки
+# Scythe USB Foot Switch configuration tool
 
-Настройка педали **Scythe USB Foot Switch** (`0426:3011`) без драйверов и без
-фирменной утилиты 2009 года. Штатные HID feature-репорты через системный драйвер,
-один статический бинарник, MIT.
+Configure the **Scythe USB Foot Switch** (`0426:3011`) on Windows 11 without
+the vendor driver and without the 2009 vendor utility. Plain HID feature
+reports through the standard OS driver, a single static binary, MIT.
 
-Windows — полноценное нативное окно; Linux и macOS — консоль (чтение/запись тех же
-назначений).
+Windows gets a native window; Linux and macOS get the CLI for the same
+assignments.
 
 ```
 $ sfs get
-Device: 0426:3011 usage=ff00/0001 feature=8 "MKEYBOARD"
+Device: 0426:3011 usage=ff00/0001 feature=8 "MKEYBOARD MKEYBOARD"
 slot 0: raw=06 00 00 29 00 00 00 00  esc                       (mods=0x00 keys=29)
 slot 1: raw=06 00 00 29 00 00 00 00  esc                       (mods=0x00 keys=29)
 slot 2: raw=06 FF 00 29 00 00 00 00  undefined
@@ -23,141 +23,150 @@ writing:
 done. Re-plug the pedal (or run `sfs restart` as administrator) to apply the new binding.
 ```
 
-## Зачем
+## Why
 
-Фирменная утилита Scythe (`pc_keymouse.exe` / `HIDKEYBOARD-2.31 LALA.exe`, 2009–2011,
-MFC, 32 бита) на Windows 11 не находит педаль: она перечисляет HID-интерфейсы
-через `SetupDiGetClassDevsA` + `SetupDiEnumDeviceInterfaces`, а в Windows 11 24H2
-этот вызов для HID-интерфейсов возвращает пустой список. Сама педаль при этом
-исправна и работает как клавиатура/мышь — не работает только настройка.
+The vendor utility (`pc_keymouse.exe` / `HIDKEYBOARD-2.31 LALA.exe`, 2009–2011,
+32-bit MFC) cannot find the pedal on Windows 11: it enumerates HID interfaces
+with `SetupDiGetClassDevsA` + `SetupDiEnumDeviceInterfaces`, and on Windows 11
+24H2 that returns an empty list. The pedal itself keeps working as a
+keyboard/mouse — only configuration is broken.
 
-Прошивка управляется простым протоколом: всё общение — 8-байтные feature-репорты
-с ID 6 на vendor-интерфейсе `MI_01` (см. [`docs/PROTOCOL.md`](docs/PROTOCOL.md)).
-Драйвер и права администратора для этого не нужны.
+The firmware is actually driven by a simple protocol: 8-byte HID feature
+reports with report ID 6 on the vendor interface `MI_01` (see
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md)). No driver, no administrator rights.
 
-## Возможности
+## Features
 
-* `sfs get` / `sfs set` — чтение и запись назначений (Windows, Linux, macOS);
-* `sfs gui` — **нативное окно Win32**: «Назначить» → набираете комбинацию,
-  кнопки мыши через меню «▾», сохранение одной кнопкой (Windows);
-* `sfs hotkey` — тап / двойной тап / долгое нажатие на клавишу, которую посылает
-  педаль, с действиями «послать комбинацию» или «запустить программу» (Windows);
-* `sfs watch` — глобальный показ нажатий (проверка, что реально посылает педаль);
-* `sfs restart` — программное переподключение устройства (`pnputil /restart-device`
-  с запросом UAC) вместо «выдерните и вставьте USB» (Windows);
-* диагностика HID (Windows): `list`, `info`, `usb` (сырые USB/HID-дескрипторы
-  через IOCTL драйвера USB-хаба), `getfeat`, `setfeat`.
+* `sfs get` / `sfs set` — read and program the assignments (Windows, Linux, macOS);
+* `sfs gui` (or just run the binary with no arguments) — **native Win32
+  window**: press *Assign*, play the combination, press *Save to pedal*; mouse
+  buttons and a key list live in the `▾` menu (Windows);
+* `sfs hotkey` — tap / double-tap / long-press gestures on a key the pedal
+  sends, mapped to key combinations or programs (Windows);
+* `sfs watch` — global key monitor, to see what the pedal actually sends;
+* `sfs restart` — re-enumerate the device (`pnputil /restart-device` with a UAC
+  prompt) instead of unplugging it (Windows);
+* HID diagnostics (Windows): `list`, `info`, `usb` (raw USB/HID descriptors via
+  the USB hub driver IOCTLs), `getfeat`, `setfeat`.
 
-## Сборка
+## Build
 
 ```sh
 go build -trimpath -ldflags "-H windowsgui -s -w" -o sfs.exe ./cmd/sfs   # Windows
 make linux                                                              # Linux
-make macos                                                              # macOS (нужен cgo/Xcode)
+make macos                                                              # macOS (cgo/Xcode)
 ```
 
-Готовые сборки: [Releases](https://github.com/dvygolov/scythe-foot-switch/releases) —
-`sfs-windows-{amd64,arm64}.exe`, `sfs-linux-{amd64,arm64}`, `sfs-macos-{amd64,arm64}`.
-Собираются GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)).
+Prebuilt binaries: [Releases](https://github.com/dvygolov/scythe-foot-switch/releases) —
+`sfs-windows-{amd64,arm64}.exe`, `sfs-linux-{amd64,arm64}`, `sfs-macos-{amd64,arm64}`,
+built by GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
-## Использование
+## Usage
 
 ```
-sfs get   [--slots N]        прочитать назначения педалей
+sfs                          open the window (same as `sfs gui`)
+sfs get   [--slots N]        read the pedal assignments
 sfs set   [--clear] 1=esc 2=ctrl+shift+a 3=mouse-right
-sfs gui                      нативное окно (Windows)
+sfs gui                      open the window
 sfs hotkey --key f15 --tap "keys:esc" --double "keys:ctrl+shift+p" --hold "run:notepad.exe"
-sfs watch                    показать все нажатия клавиш (vk/scancode)
-sfs restart                  переподключить устройство (UAC)
-sfs list | info | usb        диагностика HID/USB (Windows)
-sfs getfeat --id 6           прочитать feature-репорт
+sfs watch                    print every key press (vk/scancode)
+sfs restart                  re-enumerate the device (UAC)
+sfs list | info | usb        HID/USB diagnostics
+sfs getfeat --id 6           read a HID feature report
 sfs setfeat --bytes "06 AA FF FF 00 00 00 00"
+sfs help                     full help with all parameters (also `sfs /?` or `--help`)
 ```
 
-Синтаксис назначений: `esc`, `f5`, `ctrl+shift+a`, `win+l`, `alt+tab`,
-`kp_enter`, `pageup`, `mouse-left`, `mouse-middle`, `mouse-double`,
-`undefined` (очистить) или сырой код `0x29`.
+Binding syntax: `esc`, `enter`, `tab`, `f5`, `ctrl+shift+a`, `alt+tab`, `win+l`,
+`kp_enter`, `pageup`, `mouse-left`, `mouse-right`, `mouse-middle`,
+`mouse-double`, `undefined` (clear), or a raw usage such as `0x29`.
 
-`--clear` очищает слоты, не указанные в командной строке; без него их текущее
-назначение сохраняется.
+`--clear` clears slots that are not listed; without it their current value is
+kept (read-modify-write).
 
-### Порядок работы
+### Typical flow
 
-1. Подключите педаль, выполните `sfs get` — увидите текущие назначения.
-2. Запишите новое: `sfs set 1=esc` или через `sfs gui`.
-3. Переподключите педаль: выдерните USB или выполните `sfs restart`
-   (появится запрос UAC).
-4. Проверьте: `sfs watch`, нажмите педаль — должна появиться нужная клавиша.
+1. Plug the pedal in and run `sfs get` to see the current assignments.
+2. Change them: `sfs set 1=esc` or with the window.
+3. Re-plug the pedal, or press *Restart device* / run `sfs restart` (UAC prompt).
+4. Verify: `sfs watch`, press the pedal — the key it sends shows up.
 
-## Длинное и двойное нажатие
+## Pedal slots
 
-Прошивка педали сама по себе не умеет различать жесты: в конфигурации есть только
-тип (клавиша/мышь), байт модификаторов и до 5 кодов клавиш — никаких порогов
-времени там нет. Жесты делаются на стороне компьютера:
+The device family has 1-, 2- and 3-pedal models that share the same
+`0426:3011` id and the same firmware interface. **Pedal 1** is the single pedal
+of the 1-pedal model and the left pedal of the 2- and 3-pedal models;
+**Pedal 2** and **Pedal 3** only exist on those models, so on a 1-pedal model
+they stay empty (the device answers `FF`, shown as “not assigned”).
+
+## Long press and double press
+
+The firmware has no notion of gestures: an assignment is just a type (keyboard
+or mouse), a modifier byte and up to five HID key codes. Gestures are done on
+the computer:
 
 ```sh
-# 1. педаль отправляет «служебную» клавишу, которую никто не использует
+# 1. make the pedal send a key nobody else uses
 sfs set 1=f15 && sfs restart
 
-# 2. демон превращает её в жесты
+# 2. let the daemon turn it into gestures
 sfs hotkey --key f15 \
   --tap    "keys:esc" \
   --double "keys:ctrl+shift+p" \
   --hold   "run:C:\Windows\System32\notepad.exe"
 ```
 
-`sfs hotkey` перехватывает эту клавишу (приложения её не видят) и по отпусканию
-считает жест: короткое нажатие — `--tap`, второе нажатие в пределах
-`--double-ms` (по умолчанию 350 мс) — `--double`, удержание дольше `--hold-ms`
-(400 мс) — `--hold`. Действия: `keys:<комбинация>` или `run:<команда>`.
-`-v` печатает длительность каждого нажатия — так видно, различает ли прошивка
-удержание физически.
+`sfs hotkey` swallows that key (applications never see it) and interprets the
+press: a short press fires `--tap`, a second press within `--double-ms`
+(350 ms) fires `--double`, holding longer than `--hold-ms` (400 ms) fires
+`--hold`. Actions are `keys:<combination>` or `run:<command>`. `-v` prints the
+measured hold time for every press, so you can check whether your firmware
+reports the release on time.
 
-## Ограничения устройства
+## Device limits
 
-* максимум 5 клавиш в комбинации, один байт модификаторов;
-* прошивка знает клавиши из диапазона HID 0x00..0x6A (F1..F15, буквы, цифры,
-  навигация, цифровой блок) — мультимедийные клавиши и F16+ не поддерживаются;
-* нажатие и отпускание педали идут парой (режим «удержания» прошивка не
-  поддерживает — отсюда `sfs hotkey`);
-* конфигурация вступает в силу только после переподключения USB.
+* up to 5 keys per combination, one modifier byte;
+* the firmware knows HID usages 0x00..0x6A only (F1..F15, letters, digits,
+  navigation, keypad) — no multimedia keys, no F16+;
+* a bare modifier cannot be sent: a combination needs at least one key;
+* assignments take effect only after the USB device is re-enumerated.
 
-## Права доступа
+## Permissions
 
-* **Windows** — ничего не нужно; `sfs restart` (переподключение устройства)
-  требует прав администратора и сам показывает UAC.
-* **Linux** — `/dev/hidraw*` обычно доступен только root. Поставьте правило:
+* **Windows** — nothing required; `sfs restart` re-enumerates the device and
+  therefore asks for administrator rights through UAC.
+* **Linux** — `/dev/hidraw*` is usually root-only. Install the udev rule:
   `sudo cp udev/99-scythe-foot-switch.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger`.
-* **macOS** — при первом обращении система может запросить разрешение
-  «Мониторинг ввода» для терминала.
+* **macOS** — the system may ask for the “Input Monitoring” permission for the
+  terminal on first use.
 
-## Как это работает
+## How it works
 
-`internal/hid` — транспорт HID feature-репортов с тремя реализациями:
-Windows (`hid.dll` + CfgMgr32), Linux (`/dev/hidraw` + ioctl `HIDIOCGFEATURE`),
+`internal/hid` — HID feature-report transport with three implementations:
+Windows (`hid.dll` + CfgMgr32), Linux (`/dev/hidraw` + `HIDIOCGFEATURE` ioctls),
 macOS (IOKit `IOHIDDeviceSetReport`/`GetReport`).
 
-`internal/winhid` (Windows) — перечисление интерфейсов через CfgMgr32 (потому что
-SetupDi на 24H2 не возвращает HID-интерфейсы), `HidP_GetCaps`, строки, feature- и
-input-репорты, сырые дескрипторы через драйвер USB-хаба, глобальный хук
-клавиатуры, эмуляция ввода, перезапуск устройства и UAC.
+`internal/winhid` (Windows) — CfgMgr32-based interface enumeration (SetupDi
+returns no HID interfaces on 24H2), `HidP_GetCaps`, strings, feature and input
+reports, raw descriptors through the hub driver, a global keyboard hook,
+synthetic input, device restart and UAC elevation.
 
-`internal/scythe` — протокол педали: чтение/запись слотов, таблица HID usage,
-обратное отображение в виртуальные коды клавиш.
+`internal/scythe` — the pedal protocol: slot read/write, HID usage tables and
+the reverse mapping to virtual-key codes.
 
-`internal/hotkey` — распознавание тапа/двойного/долгого нажатия (покрыто тестами).
+`internal/hotkey` — tap/double/long-press detection (covered by unit tests).
 
-`internal/nativeui` — окно на чистом Win32 через syscall (без cgo и без GUI-тулкитов).
+`internal/nativeui` — the window, built directly on Win32 via syscall (no cgo,
+no GUI toolkit), with the pedal icon embedded as a resource.
 
-`tools/proxy` — отладочные прокси-библиотеки `setupapi.dll` / `hid.dll` (32-бит):
-с ними официальная утилита 2009 года запускается на Windows 11 и логирует свой
-HID-обмен. Пригодится для дальнейшего реверса.
+`tools/proxy` — 32-bit proxy DLLs for `setupapi.dll` / `hid.dll`: with them the
+original 2009 vendor tool runs on Windows 11 and logs its HID traffic. Useful
+for further reverse engineering.
 
-## Лицензия
+## License
 
-MIT. Протокол восстановлен по публичным реализациям
+MIT. The protocol was recovered from public implementations
 ([rgerganov/footswitch](https://github.com/rgerganov/footswitch),
-[LEAF241/scythe-footswitch](https://github.com/LEAF241/scythe-footswitch)) и
-проверен на реальном устройстве; подробности — в
-[`docs/PROTOCOL.md`](docs/PROTOCOL.md) и
+[LEAF241/scythe-footswitch](https://github.com/LEAF241/scythe-footswitch)) and
+verified on real hardware — see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) and
 [`docs/REVERSE-ENGINEERING.md`](docs/REVERSE-ENGINEERING.md).

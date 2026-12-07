@@ -7,6 +7,7 @@ package nativeui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -42,6 +43,7 @@ var (
 	procMessageBoxW            = modUser32.NewProc("MessageBoxW")
 	procLoadCursorW            = modUser32.NewProc("LoadCursorW")
 	procLoadIconW              = modUser32.NewProc("LoadIconW")
+	procLoadImageW             = modUser32.NewProc("LoadImageW")
 	procAdjustWindowRectEx     = modUser32.NewProc("AdjustWindowRectEx")
 	procCreatePopupMenu        = modUser32.NewProc("CreatePopupMenu")
 	procAppendMenuW            = modUser32.NewProc("AppendMenuW")
@@ -112,13 +114,18 @@ const (
 
 	swpNoZOrder = 0x0004
 
-	mfString      = 0x00000000
-	mfGrayed      = 0x00000001
-	mfSeparator   = 0x00000800
-	tpmLeftAlign  = 0x0000
-	tpmRightAlign = 0x0008
-	tpmTopAlign   = 0x0000
-	tpmReturnCmd  = 0x0100
+	mfString       = 0x00000000
+	mfPopup        = 0x00000010
+	imageIcon      = 1
+	lrLoadFromFile = 0x00000010
+	lrShared       = 0x00008000
+	lrDefaultSize  = 0x00000040
+	mfGrayed       = 0x00000001
+	mfSeparator    = 0x00000800
+	tpmLeftAlign   = 0x0000
+	tpmRightAlign  = 0x0008
+	tpmTopAlign    = 0x0000
+	tpmReturnCmd   = 0x0100
 
 	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 	dpiAwarenessPerMonitorV2 = ^uintptr(3) // (HANDLE)-4
@@ -203,8 +210,9 @@ func registerClass(name string, proc uintptr) (uint16, error) {
 	}
 	cls.Size = uint32(unsafe.Sizeof(cls))
 	cur, _, _ := procLoadCursorW.Call(0, idcArrow)
-	ico, _, _ := procLoadIconW.Call(0, idiApplication)
-	cls.Cursor, cls.Icon = windows.Handle(cur), windows.Handle(ico)
+	cls.Cursor = windows.Handle(cur)
+	cls.Icon = loadAppIcon(0)
+	cls.IconSmall = loadAppIcon(0)
 	cls.ClassName = utf16Ptr(name)
 	atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&cls)))
 	if atom == 0 {
@@ -223,6 +231,35 @@ func createWindow(class, title string, style, exStyle uint32, x, y, w, h int, pa
 		uintptr(style), uintptr(x), uintptr(y), uintptr(w), uintptr(h),
 		uintptr(parent), idOrMenu, uintptr(moduleHandle()), 0)
 	return windows.Handle(hwnd)
+}
+
+// iconModule is the module whose RT_GROUP_ICON resource is used: the .exe.
+var iconModule uintptr
+
+// loadAppIcon loads the pedal icon embedded in the executable (see
+// cmd/sfs/app.ico and the rsrc step in the Makefile). It tries the module's
+// icon resources, then the .exe file itself, and finally the stock icon.
+func loadAppIcon(size int) windows.Handle {
+	if iconModule != 0 {
+		for id := uintptr(1); id <= 8; id++ {
+			h, _, _ := procLoadImageW.Call(iconModule, id, imageIcon,
+				uintptr(size), uintptr(size), lrShared)
+			if h != 0 {
+				return windows.Handle(h)
+			}
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		if p, err := windows.UTF16PtrFromString(exe); err == nil {
+			h, _, _ := procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon,
+				uintptr(size), uintptr(size), lrLoadFromFile|lrShared)
+			if h != 0 {
+				return windows.Handle(h)
+			}
+		}
+	}
+	h, _, _ := procLoadIconW.Call(0, idiApplication)
+	return windows.Handle(h)
 }
 
 func defWindowProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
@@ -330,7 +367,7 @@ func dbgUI(format string, a ...any) {
 	if os.Getenv("SFS_DEBUG") == "" {
 		return
 	}
-	f, err := os.OpenFile(`C:\Windows\Temp\sfsui.log`, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(os.TempDir(), "sfs-ui.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
