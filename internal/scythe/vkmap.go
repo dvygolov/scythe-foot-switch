@@ -19,8 +19,13 @@ var vkToUsage = map[uint16]byte{
 	0x70: UsageF1, 0x71: UsageF1 + 1, 0x72: UsageF1 + 2, 0x73: UsageF1 + 3,
 	0x74: UsageF1 + 4, 0x75: UsageF1 + 5, 0x76: UsageF1 + 6, 0x77: UsageF1 + 7,
 	0x78: UsageF1 + 8, 0x79: UsageF1 + 9, 0x7A: UsageF1 + 10, 0x7B: UsageF1 + 11,
-	// F15 (0x6A) is the last usage the firmware's keyboard report declares.
+	// F13..F17: only F13..F15 (usages 0x68..0x6A) can be stored in the pedal
+	// itself, but any of them can be sent synthetically, which is what the
+	// hotkey daemon does for its "held" / "released" signals.
 	0x7C: UsageF13, 0x7D: UsageF13 + 1, 0x7E: UsageF13 + 2,
+	0x7F: UsageF13 + 3 /* F16 */, 0x80: UsageF17, /* F17 */
+	0x81: UsageF17 + 1, 0x82: UsageF17 + 2, 0x83: UsageF17 + 3,
+	0x84: UsageF17 + 4, 0x85: UsageF17 + 5, 0x86: UsageF17 + 6, 0x87: UsageF17 + 7,
 	// editing / navigation
 	0x08: UsageBacksp, 0x09: UsageTab, 0x0D: UsageEnter, 0x1B: UsageEsc, 0x20: UsageSpace,
 	0x2D: UsageInsert, 0x2E: UsageDelete, 0x24: UsageHome, 0x23: UsageEnd,

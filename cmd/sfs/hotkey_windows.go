@@ -43,6 +43,12 @@ func (a action) fire(verbose bool) {
 			return
 		}
 		vks := append(b.ModifierVKs(), b.KeyVKs()...)
+		if len(vks) == 0 {
+			msg := fmt.Sprintf("hotkey: cannot send %q (no virtual-key code for these keys)", arg)
+			fmt.Fprintln(os.Stderr, msg)
+			logLine("%s", msg)
+			return
+		}
 		var strokes []winhid.KeyStroke
 		switch strings.ToLower(kind) {
 		case "down":
