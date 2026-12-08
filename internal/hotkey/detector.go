@@ -23,6 +23,7 @@ type Detector struct {
 	mu       sync.Mutex
 	downAt   time.Time
 	isDown   bool
+	held     bool // a hold-down was fired and its hold-up has not been sent yet
 	tapTimer *time.Timer
 	tapCount int
 	holdDone bool
@@ -49,6 +50,7 @@ func (d *Detector) KeyDown() {
 			return
 		}
 		d.holdDone = true
+		d.held = true
 		d.mu.Unlock()
 		if d.Verbose {
 			fmt.Printf("hold (>%d ms)\n", d.HoldMs)
@@ -60,6 +62,18 @@ func (d *Detector) KeyDown() {
 			d.OnHoldDown()
 		}
 	})
+}
+
+// ReleasePending reports whether a hold-down action was fired without its
+// matching hold-up, and clears the flag. It is used on shutdown so that a
+// "press and hold" action (a modifier, a mode toggle) cannot stay engaged.
+func (d *Detector) ReleasePending() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	pending := d.held
+	d.held = false
+	d.isDown = false
+	return pending
 }
 
 // KeyUp reports that the watched key was released.
@@ -79,6 +93,7 @@ func (d *Detector) KeyUp() {
 
 	if holdFired {
 		d.tapCount = 0
+		d.held = false
 		if d.OnHoldUp != nil {
 			if d.Verbose {
 				fmt.Println("hold released")

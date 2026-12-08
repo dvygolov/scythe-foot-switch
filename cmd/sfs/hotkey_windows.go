@@ -162,7 +162,18 @@ func cmdHotkey(args []string) {
 	quit := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)
-	go func() { <-sig; close(quit) }()
+	go func() {
+		<-sig
+		if d.ReleasePending() {
+			// The foot was still down: release the held action before quitting,
+			// otherwise the layer it switched on would stay on.
+			logLine("shutdown while holding, sending hold-up")
+			if a, ok := actions["hold-up"]; ok && !a.empty() {
+				a.fire(*verbose)
+			}
+		}
+		close(quit)
+	}()
 
 	must(winhid.WatchKeys(func(ev winhid.KeyEvent) bool {
 		if ev.VK != vk || (ev.Injected && !*allowInjected) {
