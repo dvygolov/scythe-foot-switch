@@ -175,18 +175,25 @@ func cmdHotkey(args []string) {
 		close(quit)
 	}()
 
+	// A held key keeps repeating on most keyboards (and on this foot switch),
+	// so only the transitions are logged; otherwise the log grows by tens of
+	// megabytes a day while the pedal is pressed.
+	keyDown := false
 	must(winhid.WatchKeys(func(ev winhid.KeyEvent) bool {
 		if ev.VK != vk || (ev.Injected && !*allowInjected) {
 			return false
 		}
 		if ev.Up {
-			logLine("sentinel released")
-		} else {
-			logLine("sentinel pressed")
-		}
-		if ev.Up {
+			if keyDown {
+				logLine("sentinel released")
+				keyDown = false
+			}
 			d.KeyUp()
 		} else {
+			if !keyDown {
+				logLine("sentinel pressed")
+				keyDown = true
+			}
 			d.KeyDown()
 		}
 		return true // hide the sentinel from applications
